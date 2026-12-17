@@ -4,8 +4,8 @@ Quantile–expectile calibration curves, simultaneous confidence bands, and
 bootstrap tests of distributional symmetry in R.
 
 `qeshape` provides the core methods from Guanjie Lyu's manuscript,
-*Quantile–expectile calibration curves for distributional shape: estimation,
-inference, and symmetry testing* (2026). It uses base R and the standard R
+*Symmetry testing and distributional shape ordering
+via quantile--expectile calibration curves* (2026). It uses base R and the standard R
 packages, with no additional runtime dependencies.
 
 ## Install

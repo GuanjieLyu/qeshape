@@ -149,7 +149,7 @@ From the package source directory:
 
 ```sh
 R CMD build .
-R CMD check --as-cran qeshape_0.1.1.tar.gz
+R CMD check --as-cran qeshape_0.1.7.tar.gz
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance, and use

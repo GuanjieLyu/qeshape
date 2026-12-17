@@ -1,157 +1,149 @@
 # qeshape
 
-Quantile–expectile calibration curves, simultaneous confidence bands, and
-bootstrap tests of distributional symmetry in R.
+**Test symmetry about an unknown center in R.** A distribution can be
+asymmetric even when its mean and median coincide. The projected
+quantile–expectile (QE) test compares complementary percentiles, such as
+the 10th and 90th, to detect differences across the distribution.
 
-`qeshape` provides the core methods from Guanjie Lyu's manuscript,
-*Symmetry testing and distributional shape ordering
-via quantile--expectile calibration curves* (2026). It uses base R and the standard R
-packages, with no additional runtime dependencies.
+[Reference manual, version 0.1.7 (PDF)](https://github.com/GuanjieLyu/qeshape/blob/main/qeshape-manual_version0.1.7.pdf) · [R source archive](https://raw.githubusercontent.com/GuanjieLyu/qeshape/main/qeshape_0.1.7.tar.gz) · R ≥ 4.1.0 · MIT
 
-## Install
+| Function | What it does |
+| --- | --- |
+| `qe_symmetry_test()` | Tests symmetry using a weighted projection and a sign bootstrap. |
+| `qe_asymmetry()` | Shows where the two sides of the distribution differ. |
+| `qe_curve()` | Estimates the expectile level that matches each quantile. |
 
-Requires R 4.1.0 or later. From the package source directory (the directory
-containing `DESCRIPTION`), install with:
+## Installation
 
-```sh
-R CMD INSTALL .
+The three functions use only packages supplied with R. The body mass
+index example also uses the recommended package **MASS**.
+
+```r
+install.packages(
+  "https://raw.githubusercontent.com/GuanjieLyu/qeshape/main/qeshape_0.1.7.tar.gz",
+  repos = NULL, type = "source"
+)
 ```
 
-For GitHub, place the contents of `R_package` at the repository root,
-including the hidden `.github` directory. The package name is `qeshape`.
+If you have already downloaded the archive, run
+`install.packages("qeshape_0.1.7.tar.gz", repos = NULL, type = "source")`
+from the directory containing it.
 
 ## Quick start
+
+Test a sample from a right-skewed lognormal distribution.
 
 ```r
 library(qeshape)
 
 set.seed(2026)
 x <- rlnorm(150)
-
-curve <- qe_curve(x)
-plot(curve)
-head(as.data.frame(curve))
-predict(curve, probs = c(0.1, 0.5, 0.9))
-
-asymmetry <- qe_asymmetry(x)
-plot(asymmetry)
-
-# Small B keeps this example quick. Increase B for an analysis.
-band <- qe_band(x, trim = 0.05, conf.level = 0.95, B = 199, seed = 7)
-plot(band)
-predict(band, probs = c(0.1, 0.5, 0.9))
-
-qe_symmetry_test(x, method = "cvm", B = 199, seed = 7)
-qe_symmetry_test(x, method = "ks", B = 199, seed = 7)
+fit <- qe_symmetry_test(x, seed = 7)
+fit
 ```
 
-## Reference manual
+With R's default random-number settings, the statistic is **40.972**.
+None of the 499 sign draws reaches it. The resulting **p = 0.002** gives
+strong evidence against symmetry. This is the smallest possible p-value
+with 499 draws. Increase `B` for finer resolution.
 
-The [PDF reference manual](qeshape-manual.pdf) contains the package
-overview, statistical assumptions, complete function reference, worked
-examples, and index. It is generated from the same help files installed
-with the package. To rebuild it from the source directory, with R and
-LaTeX available, run:
+The test squares a weighted sum of signed differences across percentile
+pairs. Opposite signs can cancel in this sum, so the statistic also
+includes a weighted sum of squared differences.
 
-```sh
-Rscript tools/build-manual.R
-```
+## What can the median miss?
 
-## Functions
-
-| Function | Result |
-|:---|:---|
-| `qe_curve()` | Empirical calibration curve and sample quantiles |
-| `qe_asymmetry()` | Reflected calibration sum minus one |
-| `qe_band()` | Simultaneous bootstrap band over a fixed trimmed interval |
-| `qe_symmetry_test()` | Centered-bootstrap CvM or KS symmetry test |
-
-Curve, asymmetry, and band objects support `print()`, `plot()`,
-`as.data.frame()`, and `predict()`. A test returns an `htest` object.
-Predictions evaluate the empirical curve from the retained observations;
-they do not interpolate a plotting grid. Band predictions stay within the
-interval used to construct the band.
-
-For details, use `help(package = "qeshape")` and the installed methods guide:
+In the paper's sample of 532 body mass index (BMI) measurements, the
+mean (**32.89**) and median (**32.80**) nearly coincide. To see how the
+two tails differ, compare the discrepancy at the quartiles with the
+discrepancy at the median.
 
 ```r
-file.show(system.file("doc", "methods.md", package = "qeshape"))
+library(qeshape)
+
+bmi <- c(MASS::Pima.tr$bmi, MASS::Pima.te$bmi)
+d <- qe_asymmetry(bmi, probs = (1:50) / 100)
+plot(d)
+round(predict(d, probs = c(0.25, 0.50)), 3)
+# [1] -0.071 -0.017
 ```
 
-## What is estimated?
+Observations below the first quartile account for **11.84%** of the total
+absolute deviation from that quartile. Observations above the third
+quartile account for **18.95%** of the corresponding total. The difference
+is **−0.071**, over four times the magnitude of the discrepancy at the median.
 
-At probability `p`, let `q` be the left empirical quantile, corresponding
-to `quantile(x, p, type = 1)`. The calibration estimate is
+| Test on the same BMI sample | Bootstrap p-value |
+| --- | ---: |
+| Projected QE across complementary percentiles | 0.00020 |
+| Median discrepancy alone | 0.69112 |
 
-```text
-tau(p) = sum(pmax(q - x, 0)) / sum(abs(x - q)).
+Both calculations use the same fitted center and 99,999 sets of random
+signs. The evidence against symmetry comes from percentiles away from
+the median. The BMI measurements are rounded to tenths, so the continuous
+model is an approximation.
+
+<details>
+<summary>Reproduce the projected QE result from Section 6</summary>
+
+Run this example in a fresh R session to match the paper's random-number
+generator and seed.
+
+```r
+library(qeshape)
+
+bmi <- c(MASS::Pima.tr$bmi, MASS::Pima.te$bmi)
+RNGkind("L'Ecuyer-CMRG", "Inversion", "Rejection")
+fit <- qe_symmetry_test(bmi, B = 99999L, seed = 14206L)
+c(fit$statistic, exceedances = fit$exceedances, p = fit$p.value)
 ```
 
-This describes the expectile level associated with the sample quantile.
-It is invariant to translation and positive rescaling. At a sample
-endpoint, its value can be zero or one. For a constant sample the package
-uses `tau(p) = 0.5`; inference requires a nonconstant sample.
+The statistic is **4.37551**. Exactly 19 draws reach or exceed it,
+giving a corrected p-value of (1 + 19) / 100,000 = 0.00020.
 
-The asymmetry curve is `D(p) = tau(p) + tau(1 - p) - 1`, for
-`0 < p <= 0.5`. The default CvM test integrates its squared departure
-from zero. The KS option uses its largest absolute departure. The paper
-uses CvM as the primary test and reports more conservative finite-sample
-behavior for KS.
+</details>
 
-## Computational choices
+## Estimate a calibration curve
 
-- The ordinary empirical bootstrap is implemented through multinomial
-  observation counts, avoiding repeated sorting of resampled data.
-- The band and KS test evaluate their suprema on exact finite grids.
-  The CvM test integrates the empirical step function exactly with unit
-  weight. There is no numerical integration grid to tune.
-- Bootstrap symmetry statistics are centered at the observed asymmetry
-  curve. No symmetry center, density, bandwidth, or variance estimate is
-  fitted.
-- Band critical values use the left empirical quantile (`type = 1`),
-  and band endpoints are clipped to `[0, 1]`.
-- Test p-values are `(1 + sum(bootstrap >= observed)) / (B + 1)`.
-  This prevents a reported zero caused by a finite bootstrap run. It
-  does **not** make the bootstrap test exact in finite samples.
-  A rounding tolerance on the asymmetry scale counts numerical ties as
-  exceedances; `p.value.threshold` records the cutoff actually used.
+Which expectile has the same value as the 90th percentile? Use
+`qe_curve()` to estimate the matching level at any probability in (0, 1).
 
-## Using inference responsibly
+```r
+library(qeshape)
 
-The theory concerns independent, identically distributed observations,
-a finite second moment, and a continuously differentiable distribution
-with positive density near the trimmed quantile range. The band and test
-results also require the limiting statistic's distribution to be
-continuous and to strictly cross the relevant quantile level. The trim
-is fixed and chosen independently of the data. Increasing `B` reduces
-Monte Carlo error and the asymptotic results concern `B` increasing with
-sample size.
-
-The point estimators accept ties, rounded data, and constant samples.
-Accepting such input does not establish the regularity assumptions for
-inference. A test with fixed trimming detects departures visible on its
-trimmed interval; a large p-value does not establish symmetry throughout
-the distribution. Separate bands for two samples are descriptive and do
-not constitute a calibrated two-sample test.
-
-Missing observations cause an error unless `na.rm = TRUE`; that option
-removes `NA` and `NaN`, while infinite values always cause an error. With
-`seed = NULL`, bootstrap functions use and advance the caller's random
-number stream. A supplied seed is scoped to the call and restores
-`.Random.seed` and the RNG kind afterward. R does not expose the cached
-normal draw used by its `"Box-Muller"` generator, so that cache cannot be
-restored. The default `"Inversion"` normal generator avoids this issue;
-use `seed = NULL` when continuation of an existing Box-Muller cache matters.
-
-## Development and citation
-
-From the package source directory:
-
-```sh
-R CMD build .
-R CMD check --as-cran qeshape_0.1.7.tar.gz
+set.seed(2026)
+x <- rlnorm(150)
+cal <- qe_curve(x, probs = c(0.1, 0.5, 0.9))
+as.data.frame(cal)
+plot(cal)
+predict(cal, probs = 0.75)
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance, and use
-`citation("qeshape")` for the manuscript citation. This package is released
-under the MIT license; see [LICENSE.md](LICENSE.md).
+In this sample, the 90th percentile is **3.846** and its estimated
+expectile level is **0.887**. `qe_curve()` averages transformed levels
+over neighboring ranks. The symmetry test and `qe_asymmetry()` use the
+empirical levels before averaging.
+
+## Choosing the test settings
+
+- **Sample.** The test requires at least five finite observations with
+  at least two distinct values. Use `na.rm = TRUE` to omit missing values.
+- **Percentiles.** Choose `trim` before examining the results. With the
+  default `trim = 0.01`, the outermost pair is the 1st and 99th
+  percentiles. Some changes in the excluded tails can go undetected.
+  A large p-value does not establish symmetry.
+- **Bootstrap.** Each draw assigns independent random signs to distances
+  from the 5% trimmed mean. This center uses a separate, fixed trim.
+  The p-value is `(1 + exceedances) / (B + 1)`. Ties count as exceedances.
+- **Assumptions.** The large-sample calibration assumes independent,
+  identically distributed observations, a finite second moment and a
+  continuous positive density near the tested quantiles. Interpret
+  results cautiously with small samples, ties or rounding.
+
+## Citation
+
+Guanjie Lyu (2026). *Symmetry testing and distributional shape ordering
+via quantile–expectile calibration curves*. Unpublished manuscript.
+
+Run `citation("qeshape")` for citation details and `help(package = "qeshape")`
+for the function reference.
